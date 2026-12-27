@@ -8,7 +8,7 @@ This involves installing an engine, downloading a 40 to 120 GB model, and writin
 
 The page shows Qwen3.8 Flash-Next and Qwen4 35B, each with its speed, download size, memory and context window. Both run on the Halogen engine. [Lemonade](https://github.com/lemonade-sdk/lemonade) does the downloading and the running, and the plugin drives Lemonade's local API.
 
-Install first sets up the engine if it isn't there, then downloads the model, then adds it to the model picker with the settings I use. You can pause and resume a download. The download belongs to Lemonade, so it goes on when you close dsh. The plugin writes down what you started and finishes the install the next time dsh runs, also when the download ended in the meantime.
+Install first sets up the engine if it isn't there, then downloads the model, then adds it to the model picker with the settings I use. You can pause and resume a download. Lemonade does the downloading, so a download keeps going when dsh is closed. The plugin writes down what you started and finishes the install the next time dsh runs, also when the download ended in the meantime.
 
 Cancel stops a download and deletes what was downloaded so far, and it asks first. Remove takes the model out of the picker and deletes its files. If a reply from that model is still running, Lemonade lets it finish before it deletes anything, and the card says so while you wait. "Free memory" unloads a model without deleting it.
 

@@ -35,7 +35,8 @@ test('a Remove on a full disk is written down when its delete has made room', as
 test('a refused Free memory is no error when Lemonade cannot say right now whether the model is loaded, and none when Lemonade is gone', async () => {
   const { L, shelf } = make({ downloaded: [Q] }, entry(), { wait: 30 }); L.loaded = [Q]; await shelf.state(); L.busy = true; await shelf.state(); await sleep(40) // a health request waits, older than any wait
   const f = L.fetch; L.fetch = async (u, i) => (u.endsWith('/v1/unload') ? new Response(JSON.stringify({ error: 'Model not loaded' }), { status: 404 }) : f(u, i))
-  await shelf.act('unload', 'qwen4-35b').catch(() => {}); await shelf.settled(); L.busy = false; await sleep(30)
+  const awake = setInterval(() => {}, 1000) // as dsh's web server does: Node 22 does not wait for a request's time limit alone
+  await shelf.act('unload', 'qwen4-35b').catch(() => {}); await shelf.settled(); L.busy = false; await sleep(30); clearInterval(awake)
   assert.equal(model(await shelf.state(), 'qwen4-35b').stopped, null)
   const down = make({ downloaded: [Q] }, entry()); down.L.loaded = [Q]; const g = down.L.fetch; down.L.fetch = async (u, i) => { if (u.endsWith('/v1/unload')) throw new TypeError('fetch failed'); return g(u, i) }
   await down.shelf.act('unload', 'qwen4-35b'); await down.shelf.settled(); assert.equal(model(await down.shelf.state(), 'qwen4-35b').stopped, null)

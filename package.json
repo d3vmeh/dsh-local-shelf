@@ -1,0 +1,18 @@
+{
+  "name": "dsh-local-shelf",
+  "version": "0.1.0",
+  "description": "A Local models page for DeepSeek Harness: install tested local models through Lemonade and use them from the model picker.",
+  "keywords": ["dsh", "dsh-plugin", "deepseek-harness", "local-models", "lemonade", "strix-halo"],
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/d3vmeh/dsh-local-shelf.git" },
+  "engines": { "node": ">=22" },
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": { ".": "./lib/index.js", "./client": "./lib/client.js", "./cordis.patch.yml": "./cordis.patch.yml", "./package.json": "./package.json" },
+  "files": ["lib", "cordis.patch.yml"],
+  "scripts": { "test": "node --test \"test/*.test.js\"" },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": { "platform": "web", "inject": ["@deepseek-ai/dsh-client-ui-settings"] }
+  }
+}

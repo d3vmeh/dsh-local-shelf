@@ -40,7 +40,7 @@ function page(models, more = {}) {
     click(label, timeStamp) { const b = buttons().find((x) => text(x) === label); assert.ok(b, `no button "${label}" in ${this.labels()}`); assert.ok(!b.props.disabled); b.props.onClick({ timeStamp }); render() },
   }
 }
-const card = (more = {}) => ({ key: 'qwen4-35b', name: 'Qwen4 35B', summary: '', downloadGB: 40.3, memoryGB: 48, tokensPerSecond: 127, contextWindow: 262144, downloaded: false, loaded: false, inPicker: false, problem: null, job: null, step: null, ...more })
+const card = (more = {}) => ({ key: 'qwen4-35b', name: 'Qwen4 35B', downloadGB: 40.3, memoryGB: 48, tokensPerSecond: 127, contextWindow: 262144, downloaded: false, loaded: false, inPicker: false, problem: null, job: null, step: null, ...more })
 const open = async (...a) => { const p = page(...a); await p.settle(); return p }
 
 test('a double-click on Remove only opens the question', async () => {

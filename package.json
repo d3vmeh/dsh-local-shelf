@@ -1,6 +1,6 @@
 {
   "name": "dsh-local-shelf",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "A Local models page for DeepSeek Harness: install tested local models through Lemonade and use them from the model picker.",
   "keywords": ["dsh", "dsh-plugin", "deepseek-harness", "local-models", "lemonade", "strix-halo"],
   "license": "MIT",

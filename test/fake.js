@@ -70,6 +70,6 @@ export function fakeStore(saved = {}) {
 }
 export const make = (o, p, extra = {}) => {
   const L = fake(o), settings = fakeSettings(p), credentials = extra.credentials ?? fakeCredentials(extra.env), store = extra.store ?? fakeStore(), logs = []
-  return { L, settings, keys: credentials.keys, credentials, store, logs, shelf: createShelf({ settings, credentials, base: 'http://l', fetch: (u, i) => L.fetch(u, i), store, log: (m) => logs.push(m), ...(extra.tick ? { tick: extra.tick } : {}), ...(extra.patience ? { patience: extra.patience } : {}), grace: extra.grace ?? 40, wait: extra.wait ?? 120 }) }
+  return { L, settings, keys: credentials.keys, credentials, store, logs, shelf: createShelf({ settings, credentials, base: extra.base ?? 'http://l', fetch: (u, i) => L.fetch(u, i), store, log: (m) => logs.push(m), ...(extra.tick ? { tick: extra.tick } : {}), ...(extra.patience ? { patience: extra.patience } : {}), grace: extra.grace ?? 40, wait: extra.wait ?? 120 }) }
 }
 export const model = (s, key) => s.models.find((m) => m.key === key)

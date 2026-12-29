@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createShelf } from '../lib/index.js'
+import { address, createShelf } from '../lib/index.js'
 
 import { fake, fakeSettings, make, model } from './fake.js'
 
@@ -77,4 +77,11 @@ test('a key already set in the environment is fine', async () => {
   const L = fake({ downloaded: ['Qwen4-35B-A3B-Halogen'] }), settings = fakeSettings()
   const shelf = createShelf({ settings, credentials: { resolve: async () => undefined, set: async () => { throw new Error('supplied by the environment') } }, base: 'http://l', fetch: L.fetch })
   await shelf.act('add', 'qwen4-35b'); assert.ok(settings.providers['local-qwen4-35b'])
+})
+test('an address with a path keeps it, with and without what Lemonade\'s docs print after it', async () => {
+  for (const given of ['http://127.0.0.1:8730/lemonade', 'http://127.0.0.1:8730/lemonade/', 'http://127.0.0.1:8730/lemonade/v1', 'http://127.0.0.1:8730/lemonade/api/v1/']) assert.equal(address(given), 'http://127.0.0.1:8730/lemonade', given)
+  const { L, shelf, settings } = make({ downloaded: ['Qwen4-35B-A3B-Halogen'] }, {}, { base: 'http://127.0.0.1:8730/lemonade' }), f = L.fetch, urls = []
+  L.fetch = (u, i) => { urls.push(u); return f(u.replace('/lemonade/', '/'), i) }
+  const s = await shelf.act('add', 'qwen4-35b')
+  assert.ok(urls.length && urls.every((u) => u.startsWith('http://127.0.0.1:8730/lemonade/v1/')), urls.join(' ')); assert.equal(settings.providers['local-qwen4-35b'].baseURL, 'http://127.0.0.1:8730/lemonade/v1'); assert.equal(s.models.find((m) => m.key === 'qwen4-35b').inPicker, true)
 })

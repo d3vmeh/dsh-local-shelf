@@ -1,6 +1,6 @@
 # dsh-local-shelf
 
-A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin that adds a "Local models" page to Settings. It lists two models I use on an AMD Strix Halo under Linux, and Install on a card sets up the engine, downloads the model and puts it in the model picker. You can also add other models from Hugging Face, from a list of popular ones or by pasting a link.
+A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin that adds a "Local models" page, which you open from the left sidebar. It lists two models I use on an AMD Strix Halo under Linux, and Install on a card sets up the engine, downloads the model and puts it in the model picker. You can also add other models from Hugging Face, from a list of popular ones or by pasting a link.
 
 This involves installing an engine, downloading a 40 to 120 GB model, and writing a provider entry.
 
@@ -45,7 +45,7 @@ The speeds on the cards were measured on a Ryzen AI Max+ 395 with 128 GB.
 dsh plugin --profile web add dsh-local-shelf
 ```
 
-Restart dsh, then open Settings and pick "Local models".
+Restart dsh, then pick "Local models" in the left sidebar. The same page is also in Settings.
 
 ## Configuration
 

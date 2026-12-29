@@ -3,8 +3,10 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 /** Loads lib/client.js with a React of a few lines: enough to render the page, read it and click in it. */
-function page(models, more = {}, answers = {}) {
-  let spec, section, dirty = true
+function page(models, more = {}, answers = {}, place = 'settings.section', icons = { IconCubeOutlineRegular: 'cube', IconDatabaseOutlineRegular: 'database' }) {
+  let spec, dirty = true
+  const slots = {}
+  let waited
   const hooks = new Map(), effects = [], calls = [], asked = []
   let path = '', slot = 0
   const hook = (make) => { const id = `${path}#${slot++}`; if (!hooks.has(id)) hooks.set(id, make()); return hooks.get(id) }
@@ -25,7 +27,7 @@ function page(models, more = {}, answers = {}) {
   const timers = []
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
   new Function('window', 'fetch', 'document', 'setInterval', 'clearInterval', source)({ __ModuleLoader__: { load: (m) => { spec = m } } }, fetch, { createElement: () => ({ dataset: {} }), head: { append() {} } }, (f) => timers.push(f), () => {})
-  spec.factory((name) => (name === 'react' ? React : { Button: 'button', Tag: 'tag', Input: 'input', SegmentedControl: 'sizes', Switch: 'switch' })).apply({ effect: (f) => f(), slots: { inject: (_, f) => f(), register: (_, component) => { section = component } } })
+  spec.factory((name) => (name === 'react' ? React : { Button: 'button', Tag: 'tag', Input: 'input', SegmentedControl: 'sizes', Switch: 'switch', ...icons })).apply({ effect: (f) => f(), slots: { inject: (name, f) => { waited = name; f() }, register: (at, component) => { assert.equal(at.name, waited); slots[at.name] = { ...at, component } } } })
   let tree
   const expand = (node, at) => {
     if (typeof node !== 'object') return node
@@ -34,12 +36,12 @@ function page(models, more = {}, answers = {}) {
     const out = node.type({ ...node.props, children: node.children }); path = was; slot = n
     return out ? expand(out, `${at}>`) : ''
   }
-  const render = () => { for (let i = 0; dirty && i < 20; i++) { dirty = false; tree = expand(React.createElement(section), 'root'); for (const run of effects.splice(0)) run() } return tree }
+  const render = () => { for (let i = 0; dirty && i < 20; i++) { dirty = false; tree = expand(React.createElement(slots[place].component), 'root'); for (const run of effects.splice(0)) run() } return tree }
   const all = (node = render()) => (typeof node === 'object' ? [node, ...node.children.flatMap((c) => all(c))] : [])
   const text = (node = render()) => (typeof node === 'object' ? node.children.map((c) => text(c)).join('') : String(node))
   const buttons = () => all().filter((n) => n.type === 'button')
   return {
-    calls, asked, models, text, all, labels: () => buttons().map((b) => text(b)).filter((l) => l !== 'Add from Hugging Face'), // of the cards
+    slots, calls, asked, models, text, all, labels: () => buttons().map((b) => text(b)).filter((l) => l !== 'Add from Hugging Face'), // of the cards
     settle: async () => { render(); for (const poll of timers) poll(); await new Promise((r) => setTimeout(r, 5)); render() },
     /** Clicks the nth button of that card at the given time (ms), as the browser does. */
     click(label, timeStamp) { const b = buttons().find((x) => text(x) === label); assert.ok(b, `no button "${label}" in ${this.labels()}`); assert.ok(!b.props.disabled); b.props.onClick({ timeStamp }); render() },
@@ -209,4 +211,21 @@ test('Back leaves a look-up behind, and is off during an install', async () => {
   p.click('Add from Hugging Face', 1000); await p.settle(); p.click('Versions', 2000); await p.settle(); p.click('Back to the popular models', 3000); give({ repo: 'unsloth/Inkling-2-Mini-GGUF', tools: true, versions: [version('Q8_0', 2)] }); await p.settle(); assert.ok(!/Q8_0/.test(p.text()))
   p.click('Versions', 4000); await p.settle(); p.all().find((n) => n.props?.['aria-label'] === 'Install Q8_0').props.onClick({ timeStamp: 5000 })
   assert.equal(p.all().find((n) => n.type === 'button' && p.text(n) === 'Back to the popular models').props.disabled, true); await p.settle()
+})
+
+test('the page is in Settings and has an entry in the sidebar, directly under Plugins', async () => {
+  const { slots } = await open([card()])
+  assert.deepEqual(Object.keys(slots).sort(), ['main', 'settings.section', 'sidebar.panellist'])
+  const side = slots['sidebar.panellist']; assert.equal(side.id, slots.main.key); assert.equal(side.label(), 'Local models'); assert.ok(side.order > 0 && side.order < 10) // Plugins has 0, Automation tasks 10
+  assert.equal(side.component({ size: 18 }).props.size, 18); assert.equal(side.component({ size: 18 }).type, 'cube')
+  assert.equal((await open([], {}, {}, 'main', { IconDatabaseOutlineRegular: 'database' })).slots['sidebar.panellist'].component({ size: 16 }).type, 'database') // dsh 0.3 has no cube
+})
+test('the page behind the sidebar entry is the same page, with a heading of its own', async () => {
+  const p = await open([card({ downloaded: true, inPicker: true }), added()], {}, {}, 'main'); assert.ok(p.all().some((n) => n.type === 'h1' && p.text(n) === 'Local models')); assert.ok(p.all().some((n) => n.props?.className === 'msh-page'))
+  p.click('Remove', 1000); p.click('Delete 40.3 GB', 2000); await p.settle(); assert.deepEqual(p.calls, [{ action: 'remove', key: 'qwen4-35b' }])
+  const s = await open([added()]); assert.ok(s.all().some((n) => n.type === 'h2' && s.text(n) === 'Local models')); assert.ok(!s.all().some((n) => n.type === 'h1'))
+})
+test('Settings can be open over the page: no id is there twice', async () => {
+  const id = async (place) => (await open([added()], {}, {}, place)).all().find((n) => n.type === 'sizes').props.id
+  assert.notEqual(await id('main'), await id('settings.section'))
 })

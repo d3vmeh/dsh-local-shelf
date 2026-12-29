@@ -1,25 +1,37 @@
 # dsh-local-shelf
 
-A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin that adds a "Local models" page to Settings. It lists two models I use on an AMD Strix Halo under Linux, and Install on a card sets up the engine, downloads the model and puts it in the model picker.
+A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin that adds a "Local models" page to Settings. It lists two models I use on an AMD Strix Halo under Linux, and Install on a card sets up the engine, downloads the model and puts it in the model picker. You can also add other models by pasting their Hugging Face link.
 
 This involves installing an engine, downloading a 40 to 120 GB model, and writing a provider entry.
 
 ## What it does
 
-The page shows Qwen3.8 Flash-Next and Qwen4 35B, each with its speed, download size, memory and context window. Both run on the Halogen engine. [Lemonade](https://github.com/lemonade-sdk/lemonade) does the downloading and the running, and the plugin drives Lemonade's local API.
+The page shows Qwen3.8 Flash-Next and Qwen4 35B, the two I tested, each with its speed, download size, memory and context window. Both run on the Halogen engine. [Lemonade](https://github.com/lemonade-sdk/lemonade) does the downloading and the running, and the plugin drives Lemonade's local API.
 
 Install first sets up the engine if it isn't there, then downloads the model, then adds it to the model picker with the settings I use. You can pause and resume a download. Lemonade does the downloading, so a download keeps going when dsh is closed. The plugin writes down what you started and finishes the install the next time dsh runs, also when the download ended in the meantime.
 
 Cancel stops a download and deletes what was downloaded so far, and it asks first. Remove takes the model out of the picker and deletes its files. If a reply from that model is still running, Lemonade lets it finish before it deletes anything, and the card says so while you wait. "Free memory" unloads a model without deleting it.
 
+### Adding a model by its link
+
+"Add from Hugging Face" takes the link of a model or just `owner/name`. It lists every version in that repo with its download size and about how much memory it needs, and marks the one I would take on your computer: the usual 4-bit version if it fits, otherwise the largest smaller one that does. If you paste the original model page, which has no files Lemonade can run, it shows the GGUF versions other people made of it.
+
+The model then gets a card like the other two. It runs on llama.cpp instead of Halogen, with the build Lemonade picks for your computer. The page gives it a context of 128K, or less if the model or your memory doesn't allow that. You can change it on the card, and Lemonade and dsh both get the new size.
+
+I haven't tested these models. The card tells you when a model doesn't seem to support tools, because then it can chat in dsh but not read files or run commands.
+
+### Before it downloads or deletes
+
 Before a download starts, the page checks disk space and GPU memory and tells you what is missing. If the engine needs something first (a container runtime, a group membership), the page shows Lemonade's own instructions.
+
+Lemonade keeps its models in the same folder as other Hugging Face tools, and when it deletes a model it usually deletes the whole folder of that repo. If another program has large files in there, the page deletes nothing and tells you which files they are.
 
 ## What you need
 
-- An AMD Strix Halo machine running Linux. The Halogen engine runs on nothing else, and Lemonade asks for kernel 6.18.4 or newer and Podman or Docker for it.
+- An AMD Strix Halo machine running Linux. The two tested models need it: the Halogen engine runs on nothing else, and Lemonade asks for kernel 6.18.4 or newer and Podman or Docker for it.
 - Lemonade 2026.47.1 or newer, installed and running. The plugin doesn't install Lemonade. The page tells you when it can't reach it.
 - dsh 0.3 or newer, with `dsh web`.
-- Memory for the GPU: 96 GB for Flash-Next, 48 GB for Qwen4 35B. Disk: 120 GB and 40 GB, plus 5 GB spare.
+- Memory for the GPU, for the two tested models: 96 GB for Flash-Next, 48 GB for Qwen4 35B. Disk: 120 GB and 40 GB, plus 5 GB spare.
 
 The speeds on the cards were measured on a Ryzen AI Max+ 395 with 128 GB.
 
@@ -39,7 +51,8 @@ If your Lemonade has an API key, start dsh with `LEMONADE_API_KEY` set to the sa
 
 ## What it does not do
 
-- It has two models and one kind of machine. Lemonade's own catalogue is much larger, and you can add any of those models to dsh by hand on the Models page.
+- I only run it on a Strix Halo machine. Models added by a link may also work on other hardware that Lemonade supports, but I haven't tried that.
+- It adds GGUF models that chat. Models that need a Hugging Face login can't be added.
 - It downloads nothing itself and runs no model. Without Lemonade the page only lists the models.
 - The Halogen engine is free to use but not open source. The page links its licence.
 - I haven't tried it in the desktop app.
@@ -47,7 +60,7 @@ If your Lemonade has an API key, start dsh with `LEMONADE_API_KEY` set to the sa
 
 ## How it works
 
-The browser page talks to two routes of the plugin, and only the plugin talks to Lemonade. Installs under way are kept in a small file, `state/dsh-local-shelf/installs.json` in the dsh home folder, and the plugin reads it every time it looks, so a restart or a second window sees the same thing. A timer moves each install one step forward: engine, download, picker entry. The picker entry is one provider in the `llm-pi-ai` settings, named `local-flash-next` or `local-qwen4-35b`, which you can edit on the Models page like any other.
+The browser page talks only to the plugin, and only the plugin talks to Lemonade. It asks Hugging Face only when you look up a link or install from it. Models you added are kept in `state/dsh-local-shelf/models.json` in the dsh home folder. Installs under way are kept in `installs.json` beside it, and the plugin reads it every time it looks, so a restart or a second window sees the same thing. A timer moves each install one step forward: engine, download, picker entry. The picker entry is one provider in the `llm-pi-ai` settings, named `local-` and the model, such as `local-qwen4-35b`, which you can edit on the Models page like any other. For a model you added, change the context size on its card instead, because Lemonade has to know it too.
 
 dsh refuses a provider without a key, and a local Lemonade has none by default, so the plugin stores a placeholder key named `LOCAL_SHELF_LEMONADE_KEY` for the entries to point at.
 

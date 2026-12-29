@@ -1,7 +1,7 @@
 {
   "name": "dsh-local-shelf",
-  "version": "0.1.3",
-  "description": "A Local models page for DeepSeek Harness: install tested local models through Lemonade and use them from the model picker.",
+  "version": "0.2.0",
+  "description": "A Local models page for DeepSeek Harness: install tested local models or any GGUF model from Hugging Face through Lemonade, and use them from the model picker.",
   "keywords": ["dsh", "dsh-plugin", "deepseek-harness", "local-models", "lemonade", "strix-halo"],
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/d3vmeh/dsh-local-shelf.git" },

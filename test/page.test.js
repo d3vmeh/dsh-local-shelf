@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 /** Loads lib/client.js with a React of a few lines: enough to render the page, read it and click in it. */
-function page(models, more = {}) {
+function page(models, more = {}, answers = {}) {
   let spec, section, dirty = true
   const hooks = new Map(), effects = [], calls = []
   let path = '', slot = 0
@@ -16,11 +16,15 @@ function page(models, more = {}) {
     useEffect: (fn, deps) => { const cell = hook(() => ({})); if (!deps || !cell.deps || deps.some((d, i) => d !== cell.deps[i])) effects.push(() => { cell.end?.(); cell.end = fn() }); cell.deps = deps },
   }
   const state = { server: { ok: true, busy: false, known: true, base: 'http://l' }, engine: { state: 'installed' }, system: { memoryGB: 128, freeGB: 500 }, models, ...more }
-  const fetch = async (url, init) => { if (init) calls.push(JSON.parse(init.body)); return { ok: true, json: async () => state } }
+  const fetch = async (url, init) => {
+    if (init) calls.push(JSON.parse(init.body))
+    if (url.endsWith('/lookup')) { const a = await answers[JSON.parse(init.body).link]; return a ? { ok: true, json: async () => a } : { ok: false, status: 409, json: async () => ({ error: 'no such model' }) } }
+    return { ok: true, json: async () => state }
+  }
   const timers = []
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
   new Function('window', 'fetch', 'document', 'setInterval', 'clearInterval', source)({ __ModuleLoader__: { load: (m) => { spec = m } } }, fetch, { createElement: () => ({ dataset: {} }), head: { append() {} } }, (f) => timers.push(f), () => {})
-  spec.factory((name) => (name === 'react' ? React : { Button: 'button', Tag: 'tag' })).apply({ effect: (f) => f(), slots: { inject: (_, f) => f(), register: (_, component) => { section = component } } })
+  spec.factory((name) => (name === 'react' ? React : { Button: 'button', Tag: 'tag', Input: 'input', SegmentedControl: 'sizes' })).apply({ effect: (f) => f(), slots: { inject: (_, f) => f(), register: (_, component) => { section = component } } })
   let tree
   const expand = (node, at) => {
     if (typeof node !== 'object') return node
@@ -34,7 +38,7 @@ function page(models, more = {}) {
   const text = (node = render()) => (typeof node === 'object' ? node.children.map((c) => text(c)).join('') : String(node))
   const buttons = () => all().filter((n) => n.type === 'button')
   return {
-    calls, models, text, labels: () => buttons().map((b) => text(b)),
+    calls, models, text, all, labels: () => buttons().map((b) => text(b)).filter((l) => l !== 'Add from Hugging Face'), // of the cards
     settle: async () => { render(); for (const poll of timers) poll(); await new Promise((r) => setTimeout(r, 5)); render() },
     /** Clicks the nth button of that card at the given time (ms), as the browser does. */
     click(label, timeStamp) { const b = buttons().find((x) => text(x) === label); assert.ok(b, `no button "${label}" in ${this.labels()}`); assert.ok(!b.props.disabled); b.props.onClick({ timeStamp }); render() },
@@ -105,4 +109,70 @@ test('a card whose picker entry points elsewhere says so and offers to change it
   const gone = await open([card({ elsewhere: 'http://old:13305/v1' })])
   assert.match(gone.text(), /The model picker has it at http:\/\/old:13305\/v1\. Installing it here changes that\. You can also take it out on the Models page\./)
   for (const [m, more] of [[{ step: 'model' }], [{}, { server: { ok: false, base: 'http://l' } }]]) assert.doesNotMatch((await open([card({ elsewhere: 'http://old:13305/v1', ...m })], more)).text(), /has it at/)
+})
+
+const added = (more = {}) => card({ key: 'q-1', name: 'Qwen3.5-2B Q8_0', contextWindow: 131072, downloaded: true, inPicker: true, added: { repo: 'unsloth/Qwen3.5-2B-GGUF', tools: true, sizes: [{ n: 65536, fits: true }, { n: 131072, fits: true }, { n: 262144, fits: false }], reload: false }, ...more })
+const version = (name, downloadGB, more = {}) => ({ name, downloadGB, memoryGB: downloadGB + 2, context: 131072, problem: null, recommended: false, there: false, ...more })
+const type = (p, value) => { p.all().find((n) => n.type === 'input').props.onChange({ target: { value } }) }
+const submit = async (p) => { p.all().find((n) => n.type === 'form').props.onSubmit({ preventDefault() {} }); await p.settle() }
+
+test('the link field is closed at first and nothing is looked up before the button', async () => {
+  const found = { repo: 'o/m', tools: true, vision: false, maxContext: 262144, wanted: 'F16', versions: [version('Q8_0', 2), version('F16', 4), version('Q4_K_M', 1.3, { recommended: true }), version('Q2', 0.8, { problem: 'Needs 9 GB' })] }
+  const p = await open([card()], {}, { 'o/m': found })
+  assert.ok(!p.all().some((n) => n.type === 'input')); p.click('Add from Hugging Face', 1000)
+  type(p, 'o/m'); await p.settle(); assert.deepEqual(p.calls, [])
+  await submit(p); assert.deepEqual(p.calls, [{ link: 'o/m' }])
+  assert.deepEqual(p.all().filter((n) => n.type === 'b').map((n) => p.text(n)), ['Q4_K_M', 'F16', 'Q2', 'Q8_0'])
+  assert.match(p.text(), /Q4_K_MRecommended/); assert.match(p.text(), /F16From your link/)
+  const install = p.all().filter((n) => n.type === 'button' && /^Install (Q|F)/.test(n.props['aria-label'] ?? '') && !/Qwen/.test(n.props['aria-label']))
+  assert.deepEqual(install.map((b) => b.props.disabled), [false, false, true, false])
+  install[0].props.onClick({ timeStamp: 1 }); await p.settle()
+  assert.deepEqual(p.calls[1], { action: 'take', repo: 'o/m', version: 'Q4_K_M' }); assert.ok(!p.all().some((n) => n.type === 'b'))
+})
+test('an answer that comes after the field was changed is dropped', async () => {
+  let give; const p = await open([card()], {}, { 'a/slow': new Promise((r) => { give = r }) })
+  p.click('Add from Hugging Face', 1000); type(p, 'a/slow'); await submit(p); type(p, 'b/other'); give({ repo: 'a/slow', versions: [version('Q8_0', 2)] }); await p.settle()
+  assert.ok(!p.all().some((n) => n.type === 'b'))
+})
+test('an original repo offers others, and choosing one looks it up', async () => {
+  const p = await open([card()], {}, { 'Qwen/Q': { repo: 'Qwen/Q', others: [{ repo: 'unsloth/Q-GGUF', downloads: 1682728 }] }, 'unsloth/Q-GGUF': { repo: 'unsloth/Q-GGUF', tools: false, maxContext: 32768, versions: [version('Q8_0', 2)] } })
+  p.click('Add from Hugging Face', 1000); type(p, 'Qwen/Q'); await submit(p)
+  assert.match(p.text(), /1,682,728 downloads/); p.click('Choose', 2000); await p.settle()
+  assert.deepEqual(p.calls.at(-1), { link: 'unsloth/Q-GGUF' }); assert.match(p.text(), /doesn't seem to support tools/); assert.match(p.text(), /at most 32K/)
+})
+test('a failed look-up shows why', async () => {
+  const p = await open([card()]); p.click('Add from Hugging Face', 1000); type(p, 'x/y'); await submit(p); assert.match(p.text(), /no such model/)
+})
+test('an added card says so and lets the context size be changed', async () => {
+  const p = await open([added()]); assert.match(p.text(), /Added by you, not tested/); assert.match(p.text(), /about 48 GB/); assert.ok(!/tokens\/s/.test(p.text(p.all().find((n) => n.type === 'li'))))
+  const sizes = p.all().find((n) => n.type === 'sizes'); assert.equal(sizes.props.value, '131072'); assert.deepEqual(sizes.props.options.map((o) => [o.label, o.disabled]), [['64K', false], ['128K', false], ['256K', true]])
+  sizes.props.onChange('65536'); await p.settle(); assert.deepEqual(p.calls, [{ action: 'context', key: 'q-1', value: 65536 }])
+})
+test('an added model that is not on disk can be taken off the list, a tested one cannot', async () => {
+  assert.deepEqual((await open([added({ downloaded: false, inPicker: false })])).labels(), ['Take off the list', 'Install'])
+  assert.deepEqual((await open([card()])).labels(), ['Install'])
+})
+test('after a refused Remove the model can leave the picker; a folder nobody can read is mentioned in the question', async () => {
+  assert.ok((await open([added({ blocked: true })])).labels().includes('Take out of the picker'))
+  const p = await open([added()], { system: { memoryGB: 128, freeGB: 500, unseen: true } }); assert.ok(!/can't be read/.test(p.text())); p.click('Remove', 1000); assert.match(p.text(), /can't be read from here/)
+})
+test('Take off the list asks first when it deletes something', async () => {
+  const failed = { status: 'error', running: false, done: 9e9, total: 20e9, error: 'reset' }
+  const p = await open([added({ downloaded: false, inPicker: false, job: failed })])
+  p.click('Take off the list', 1000); await p.settle(); assert.deepEqual(p.calls, []); assert.deepEqual(p.labels(), ['Keep it', 'Delete 9 GB'])
+  p.click('Delete 9 GB', 2000); await p.settle(); assert.deepEqual(p.calls, [{ action: 'drop', key: 'q-1' }])
+  const q = await open([added({ downloaded: false, inPicker: false, job: failed, blocked: true })]); q.click('Take off the list', 1000); await q.settle(); assert.equal(q.calls.length, 1) // only the card
+})
+test('what is typed during an install stays, and unknown tools are no warning', async () => {
+  const found = { repo: 'o/m', tools: null, vision: false, maxContext: null, wanted: null, versions: [version('Q8_0', 2)] }
+  const p = await open([card()], {}, { 'o/m': found }); p.click('Add from Hugging Face', 1000); type(p, 'o/m'); await submit(p); assert.ok(!/support tools/.test(p.text()))
+  p.all().find((n) => n.props?.['aria-label'] === 'Install Q8_0').props.onClick({ timeStamp: 1 }); type(p, 'x/next'); await p.settle()
+  assert.equal(p.all().find((n) => n.type === 'input').props.value, 'x/next')
+})
+test('the card survives when the job goes away under an open question, and asks also without a job', async () => {
+  const p = await open([added({ downloaded: false, inPicker: false, job: { status: 'error', running: false, done: 9e9, total: 20e9 } })]); p.click('Take off the list', 1000); p.models[0].job = null; await p.settle(); assert.deepEqual(p.labels(), ['Keep it', 'Delete what is there'])
+  const a = added({ downloaded: false, inPicker: false }); a.added.returns = true; const q = await open([a]); q.click('Take off the list', 1000); await q.settle(); assert.deepEqual(q.calls, [])
+})
+test('a model hidden by another download says so and has no buttons', async () => {
+  const a = added({ downloaded: false }); a.added.hidden = true; const p = await open([a]); assert.deepEqual(p.labels(), []); assert.match(p.text(), /only half downloaded/)
 })

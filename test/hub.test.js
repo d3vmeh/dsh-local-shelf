@@ -94,3 +94,9 @@ test('what a header says about chatting', () => {
   const lora = readHeader(gguf('qwen3', { block_count: 1 })); lora.set('general.type', 'adapter'); assert.equal(modelFacts(lora), null)
   assert.deepEqual(modelFacts(null), { cost: null, max: null }); assert.equal(modelFacts(readHeader(gguf('qwen3', { block_count: 1, context_length: 40960 }))).max, 40960)
 })
+test('pieces of a model are told from a whole one', () => {
+  const head = (tensors, layers, kind = 'deepseek41') => { const h = readHeader(gguf(kind, { block_count: layers })); h.set('tensors', tensors); return h }
+  assert.equal(modelFacts(head(40, 40)), null); assert.ok(modelFacts(head(320, 24))); assert.ok(modelFacts(head(196, 32), 'Phi-4-mini-Q8_0.gguf')); assert.ok(modelFacts(head(0, 48))); assert.ok(modelFacts(head(40, 40), 'a/m-00001-of-00005.gguf')); assert.equal(modelFacts(head(40, 40), 'a/m-Q8_0.gguf'), null)
+  const patch = head(80, 40); patch.delete('general.architecture'); assert.equal(modelFacts(patch), null)
+  const b = gguf('q', { block_count: 1 }); b.writeBigUInt64LE(320n, 8); assert.equal(readHeader(b).get('tensors'), 320)
+})

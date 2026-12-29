@@ -1,6 +1,6 @@
 # dsh-local-shelf
 
-A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin that adds a "Local models" page to Settings. It lists two models I use on an AMD Strix Halo under Linux, and Install on a card sets up the engine, downloads the model and puts it in the model picker. You can also add other models by pasting their Hugging Face link.
+A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin that adds a "Local models" page to Settings. It lists two models I use on an AMD Strix Halo under Linux, and Install on a card sets up the engine, downloads the model and puts it in the model picker. You can also add other models from Hugging Face, from a list of popular ones or by pasting a link.
 
 This involves installing an engine, downloading a 40 to 120 GB model, and writing a provider entry.
 
@@ -12,9 +12,13 @@ Install first sets up the engine if it isn't there, then downloads the model, th
 
 Cancel stops a download and deletes what was downloaded so far, and it asks first. Remove takes the model out of the picker and deletes its files. If a reply from that model is still running, Lemonade lets it finish before it deletes anything, and the card says so while you wait. "Free memory" unloads a model without deleting it.
 
-### Adding a model by its link
+### Adding other models
 
-"Add from Hugging Face" takes the link of a model or just `owner/name`. It lists every version in that repo with its download size and about how much memory it needs, and marks the one I would take on your computer: the usual 4-bit version if it fits, otherwise the largest smaller one that does. If you paste the original model page, which has no files Lemonade can run, it shows the GGUF versions other people made of it.
+"Add from Hugging Face" shows up to ten popular models that fit your computer. They are the most downloaded ones of the last 30 days from three uploaders of GGUF models: unsloth, ggml-org and lmstudio-community. The list is put together when you open the section and kept for a day. The two tested models are left out where their own engine runs.
+
+Or paste the link of a model, or just `owner/name`.
+
+Either way you then see the versions in that repo with their download size and about how much memory they need, and the page marks the one I would take on your computer: the usual 4-bit version if it fits, otherwise the largest smaller one that does. If you paste the original model page, which has no files Lemonade can run, it shows the GGUF versions other people made of it.
 
 The model then gets a card like the other two. It runs on llama.cpp instead of Halogen, with the build Lemonade picks for your computer. The page gives it a context of 128K, or less if the model or your memory doesn't allow that. You can change it on the card, and Lemonade and dsh both get the new size.
 
@@ -60,7 +64,7 @@ If your Lemonade has an API key, start dsh with `LEMONADE_API_KEY` set to the sa
 
 ## How it works
 
-The browser page talks only to the plugin, and only the plugin talks to Lemonade. It asks Hugging Face only when you look up a link or install from it. Models you added are kept in `state/dsh-local-shelf/models.json` in the dsh home folder. Installs under way are kept in `installs.json` beside it, and the plugin reads it every time it looks, so a restart or a second window sees the same thing. A timer moves each install one step forward: engine, download, picker entry. The picker entry is one provider in the `llm-pi-ai` settings, named `local-` and the model, such as `local-qwen4-35b`, which you can edit on the Models page like any other. For a model you added, change the context size on its card instead, because Lemonade has to know it too.
+The browser page talks only to the plugin, and only the plugin talks to Lemonade. It asks Hugging Face only when you open "Add from Hugging Face", look up a model or install one from there. Models you added are kept in `state/dsh-local-shelf/models.json` in the dsh home folder, with the popular list in `popular.json` beside it. Installs under way are in `installs.json`, and the plugin reads it every time it looks, so a restart or a second window sees the same thing. A timer moves each install one step forward: engine, download, picker entry. The picker entry is one provider in the `llm-pi-ai` settings, named `local-` and the model, such as `local-qwen4-35b`, which you can edit on the Models page like any other. For a model you added, change the context size on its card instead, because Lemonade has to know it too.
 
 dsh refuses a provider without a key, and a local Lemonade has none by default, so the plugin stores a placeholder key named `LOCAL_SHELF_LEMONADE_KEY` for the entries to point at.
 

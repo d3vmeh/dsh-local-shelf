@@ -184,7 +184,7 @@ async function call(route, { method = 'GET', headers = {}, body, peer } = {}) {
 test('a request without a login is refused: dsh 0.2 has none, dsh 0.3 and later always pass one', async () => {
   const env = process.env.DSH_HOME; process.env.DSH_HOME = mkdtempSync(join(tmpdir(), 'shelf-home-')); process.env.LOCAL_SHELF_LEMONADE_URL = 'http://127.0.0.1:9'
   const ctx = fakeCtx(); apply(ctx, {})
-  assert.deepEqual(Object.keys(ctx.routes).sort(), ['/local-shelf/act', '/local-shelf/lookup', '/local-shelf/state'])
+  assert.deepEqual(Object.keys(ctx.routes).sort(), ['/local-shelf/act', '/local-shelf/lookup', '/local-shelf/popular', '/local-shelf/state'])
   for (const r of Object.values(ctx.routes)) assert.equal(r.auth, undefined) // the default is "required"
   const no = await call(ctx.routes['/local-shelf/state']); assert.equal(no.status, 403); assert.match(no.body.error, /dsh 0\.3/)
   const post = await call(ctx.routes['/local-shelf/act'], { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"action":"install","key":"qwen4-35b"}' }); assert.equal(post.status, 403)

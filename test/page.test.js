@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 /** Loads lib/client.js with a React of a few lines: enough to render the page, read it and click in it. */
 function page(models, more = {}, answers = {}) {
   let spec, section, dirty = true
-  const hooks = new Map(), effects = [], calls = []
+  const hooks = new Map(), effects = [], calls = [], asked = []
   let path = '', slot = 0
   const hook = (make) => { const id = `${path}#${slot++}`; if (!hooks.has(id)) hooks.set(id, make()); return hooks.get(id) }
   const React = {
@@ -17,14 +17,15 @@ function page(models, more = {}, answers = {}) {
   }
   const state = { server: { ok: true, busy: false, known: true, base: 'http://l' }, engine: { state: 'installed' }, system: { memoryGB: 128, freeGB: 500 }, models, ...more }
   const fetch = async (url, init) => {
-    if (init) calls.push(JSON.parse(init.body))
+    if (init && !url.endsWith('/popular')) calls.push(JSON.parse(init.body)); else if (init) asked.push(JSON.parse(init.body).kind)
+    if (url.endsWith('/popular')) { const a = await (answers.popular ?? {})[JSON.parse(init.body).kind]; if (a) return { ok: true, json: async () => a }; return { ok: false, status: 409, json: async () => ({ error: 'Hugging Face is not answering' }) } }
     if (url.endsWith('/lookup')) { const a = await answers[JSON.parse(init.body).link]; return a ? { ok: true, json: async () => a } : { ok: false, status: 409, json: async () => ({ error: 'no such model' }) } }
     return { ok: true, json: async () => state }
   }
   const timers = []
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
   new Function('window', 'fetch', 'document', 'setInterval', 'clearInterval', source)({ __ModuleLoader__: { load: (m) => { spec = m } } }, fetch, { createElement: () => ({ dataset: {} }), head: { append() {} } }, (f) => timers.push(f), () => {})
-  spec.factory((name) => (name === 'react' ? React : { Button: 'button', Tag: 'tag', Input: 'input', SegmentedControl: 'sizes' })).apply({ effect: (f) => f(), slots: { inject: (_, f) => f(), register: (_, component) => { section = component } } })
+  spec.factory((name) => (name === 'react' ? React : { Button: 'button', Tag: 'tag', Input: 'input', SegmentedControl: 'sizes', Switch: 'switch' })).apply({ effect: (f) => f(), slots: { inject: (_, f) => f(), register: (_, component) => { section = component } } })
   let tree
   const expand = (node, at) => {
     if (typeof node !== 'object') return node
@@ -38,7 +39,7 @@ function page(models, more = {}, answers = {}) {
   const text = (node = render()) => (typeof node === 'object' ? node.children.map((c) => text(c)).join('') : String(node))
   const buttons = () => all().filter((n) => n.type === 'button')
   return {
-    calls, models, text, all, labels: () => buttons().map((b) => text(b)).filter((l) => l !== 'Add from Hugging Face'), // of the cards
+    calls, asked, models, text, all, labels: () => buttons().map((b) => text(b)).filter((l) => l !== 'Add from Hugging Face'), // of the cards
     settle: async () => { render(); for (const poll of timers) poll(); await new Promise((r) => setTimeout(r, 5)); render() },
     /** Clicks the nth button of that card at the given time (ms), as the browser does. */
     click(label, timeStamp) { const b = buttons().find((x) => text(x) === label); assert.ok(b, `no button "${label}" in ${this.labels()}`); assert.ok(!b.props.disabled); b.props.onClick({ timeStamp }); render() },
@@ -175,4 +176,37 @@ test('the card survives when the job goes away under an open question, and asks 
 })
 test('a model hidden by another download says so and has no buttons', async () => {
   const a = added({ downloaded: false }); a.added.hidden = true; const p = await open([a]); assert.deepEqual(p.labels(), []); assert.match(p.text(), /only half downloaded/)
+})
+
+const popular = (more = {}) => ({ kind: 'normal', at: Date.now(), stale: null, models: [{ repo: 'unsloth/Inkling-2-Mini-GGUF', downloads: 9014330, memoryGB: 21.4, there: false }, { repo: 'unsloth/Q-GGUF', downloads: 5, memoryGB: 4, there: true }], ...more })
+test('the popular models are fetched when the section opens, the uncensored ones only with the switch', async () => {
+  const p = await open([card(), added({ key: 'q-2', name: 'mine', added: { repo: 'unsloth/q-gguf', tools: true, sizes: [], reload: false } })], {}, { popular: { normal: popular(), uncensored: popular({ kind: 'uncensored', models: [{ repo: 'huihui-ai/Huihui-X-abliterated-GGUF', downloads: 7, memoryGB: 9, there: false }] }) } })
+  assert.deepEqual(p.asked, []); p.click('Add from Hugging Face', 1000); await p.settle(); assert.deepEqual(p.asked, ['normal'])
+  assert.match(p.text(), /Inkling-2-Miniunsloth, 9,014,330 downloads, about 21 GB memory/); assert.match(p.text(), /Q.*On this page/); assert.ok(!/Huihui/.test(p.text()))
+  p.all().find((n) => n.type === 'switch').props.onChange(true); await p.settle(); assert.deepEqual(p.asked, ['normal', 'uncensored']); assert.match(p.text(), /Huihui-X-abliteratedUncensored/)
+  p.all().find((n) => n.type === 'switch').props.onChange(false); await p.settle(); assert.ok(!/Huihui/.test(p.text()))
+})
+test('a popular model leads to its versions and back, without asking again', async () => {
+  const p = await open([card()], {}, { popular: { normal: popular() }, 'unsloth/Inkling-2-Mini-GGUF': { repo: 'unsloth/Inkling-2-Mini-GGUF', tools: true, versions: [version('UD-Q4_K_XL', 16, { recommended: true })] } })
+  p.click('Add from Hugging Face', 1000); await p.settle(); p.click('Versions', 2000); await p.settle()
+  assert.deepEqual(p.calls, [{ link: 'unsloth/Inkling-2-Mini-GGUF' }]); assert.match(p.text(), /UD-Q4_K_XLRecommended/); assert.ok(p.all().some((n) => n.props?.hidden === true))
+  p.click('Back to the popular models', 3000); await p.settle(); assert.ok(!p.all().some((n) => n.props?.hidden === true)); assert.deepEqual(p.asked, ['normal'])
+})
+test('without an answer the section says so, offers another try, and the field still works', async () => {
+  const p = await open([card()], {}, { popular: {}, 'o/m': { repo: 'o/m', tools: true, versions: [version('Q8_0', 2)] } }); p.click('Add from Hugging Face', 1000); await p.settle()
+  assert.match(p.text(), /not answering/); p.click('Try again', 2000); await p.settle(); assert.equal(p.asked.length, 2)
+  type(p, 'o/m'); await submit(p); assert.match(p.text(), /Q8_0/)
+})
+test('an old list says from when it is', async () => {
+  const p = await open([card()], {}, { popular: { normal: popular({ at: Date.UTC(2026, 11, 20, 12), stale: 'Hugging Face is not answering.' }) } }); p.click('Add from Hugging Face', 1000); await p.settle()
+  assert.match(p.text(), /This list is from December 20\. Hugging Face is not answering/); assert.match(p.text(), /Inkling/)
+})
+test('a list with gaps says so and does not claim that nothing fits', async () => {
+  const p = await open([card()], {}, { popular: { normal: popular({ models: [], partial: true }) } }); p.click('Add from Hugging Face', 1000); await p.settle(); assert.match(p.text(), /has gaps/); assert.ok(!/None of them/.test(p.text()))
+})
+test('Back leaves a look-up behind, and is off during an install', async () => {
+  let give; const p = await open([card()], {}, { popular: { normal: popular() }, 'unsloth/Inkling-2-Mini-GGUF': new Promise((r) => { give = r }) })
+  p.click('Add from Hugging Face', 1000); await p.settle(); p.click('Versions', 2000); await p.settle(); p.click('Back to the popular models', 3000); give({ repo: 'unsloth/Inkling-2-Mini-GGUF', tools: true, versions: [version('Q8_0', 2)] }); await p.settle(); assert.ok(!/Q8_0/.test(p.text()))
+  p.click('Versions', 4000); await p.settle(); p.all().find((n) => n.props?.['aria-label'] === 'Install Q8_0').props.onClick({ timeStamp: 5000 })
+  assert.equal(p.all().find((n) => n.type === 'button' && p.text(n) === 'Back to the popular models').props.disabled, true); await p.settle()
 })

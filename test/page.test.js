@@ -229,3 +229,23 @@ test('Settings can be open over the page: no id is there twice', async () => {
   const id = async (place) => (await open([added()], {}, {}, place)).all().find((n) => n.type === 'sizes').props.id
   assert.notEqual(await id('main'), await id('settings.section'))
 })
+test('a model that is set up outside the page has a tag and no buttons', async () => {
+  const p = await open([card({ already: true }), card({ key: 'b', already: true, downloaded: true, inPicker: true, loaded: true })])
+  assert.deepEqual(p.labels(), []); assert.equal(p.text().split('In your model picker').length, 3); assert.doesNotMatch(p.text(), /Ready|In memory|Downloaded/)
+})
+test('trouble with an engine that no card here needs is not shown', async () => {
+  const engine = { state: 'action_required', message: 'Halogen needs Podman', job: { status: 'error', error: 'no room' } }
+  const own = card({ key: 'b', already: true })
+  assert.doesNotMatch((await open([card({ already: true }), own], { engine })).text(), /Podman|could not be set up|cannot be set up/)
+  assert.match((await open([card(), own], { engine })).text(), /Podman.*could not be set up: no room/)
+  assert.match((await open([card({ already: true }), added()], { engine, llama: { ...engine, message: 'llama needs Vulkan' } })).text(), /^(?!.*Podman).*Vulkan/s)
+})
+test('an unfinished download of a model set up outside the page offers only to end it', async () => {
+  const own = (more) => open([card({ own: true, already: false, ...more })])
+  const job = (status, running) => ({ status, running, done: 1e9, total: 40e9, error: 'network' })
+  for (const more of [{ step: 'model', job: job('downloading', true) }, { step: 'paused', job: job('paused', false) }, { step: 'paused', job: job('error', false) }, { step: 'paused' }]) {
+    const p = await own(more); assert.deepEqual(p.labels(), ['Cancel']); p.click('Cancel', 1000); p.click(more.job ? 'Stop and delete 1 GB' : 'Stop and delete it', 2000); await p.settle(); assert.deepEqual(p.calls, [{ action: 'cancel', key: 'qwen4-35b' }])
+  }
+  assert.deepEqual((await own({ downloaded: true, job: job('paused', false) })).labels(), ['Stop the update'])
+  const gone = await own({ already: true, inPicker: true, filesGone: true }); assert.deepEqual(gone.labels(), ['Take out of the picker']); assert.match(gone.text(), /its files are gone/)
+})

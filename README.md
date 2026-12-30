@@ -53,6 +53,16 @@ None is needed when Lemonade listens on its default address, `http://127.0.0.1:1
 
 If your Lemonade has an API key, start dsh with `LEMONADE_API_KEY` set to the same key. The plugin sends it, and the models you added use it too.
 
+If you run a tested model some other way, for example with your own Halogen server, list it in `cordis.patch.yml` of your profile. Its card then says "In your model picker", and the page doesn't install or remove it:
+
+```yaml
+- id: local-shelf
+  config:
+    alreadyHere: [ flash-next, qwen4-35b ]
+```
+
+A new `cordis.patch.yml` ends with a line that is only `[]`. Replace that line, because dsh won't start if there is anything after it. Then restart dsh.
+
 ## What it does not do
 
 - I only run it on a Strix Halo machine. Models added by a link may also work on other hardware that Lemonade supports, but I haven't tried that.

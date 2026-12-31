@@ -249,3 +249,9 @@ test('an unfinished download of a model set up outside the page offers only to e
   assert.deepEqual((await own({ downloaded: true, job: job('paused', false) })).labels(), ['Stop the update'])
   const gone = await own({ already: true, inPicker: true, filesGone: true }); assert.deepEqual(gone.labels(), ['Take out of the picker']); assert.match(gone.text(), /its files are gone/)
 })
+test('the card of a model of the user shows its context and images, and nothing to press', async () => {
+  const own = (contextWindow, vision) => card({ key: 'nano/m', name: 'Nano', outside: true, own: true, already: true, inPicker: true, contextWindow, vision, downloadGB: undefined, memoryGB: undefined, tokensPerSecond: undefined })
+  for (const [n, vision, said] of [[524288, true, '512K, images'], [262144, false, '256K'], [1000000, false, '1M'], [1048576, false, '1M'], [200000, true, '200K, images'], [1500000, false, '1.5M'], [null, true, 'images'], [null, false, 'not known']]) {
+    const p = await open([own(n, vision)]); assert.deepEqual(p.labels(), []); assert.match(p.text(), new RegExp(`Nano ?In your model pickerContext${said}(?=Add from)`)); assert.doesNotMatch(p.text(), /undefined|NaN/)
+  }
+})

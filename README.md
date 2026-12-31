@@ -61,6 +61,8 @@ If you run a tested model some other way, for example with your own Halogen serv
     alreadyHere: [ flash-next, qwen4-35b ]
 ```
 
+A model of a provider you added yourself can have a card too. Name it `provider/model`, as in your provider settings, for example `nano/mistral-5-nano`.
+
 A new `cordis.patch.yml` ends with a line that is only `[]`. Replace that line, because dsh won't start if there is anything after it. Then restart dsh.
 
 ## What it does not do

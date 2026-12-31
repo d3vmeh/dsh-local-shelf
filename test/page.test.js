@@ -255,3 +255,6 @@ test('the card of a model of the user shows its context and images, and nothing 
     const p = await open([own(n, vision)]); assert.deepEqual(p.labels(), []); assert.match(p.text(), new RegExp(`Nano ?In your model pickerContext${said}(?=Add from)`)); assert.doesNotMatch(p.text(), /undefined|NaN/)
   }
 })
+test('a tested model with a round context of the user shows it as such', async () => {
+  for (const [more, said] of [[{ own: true, already: true, contextWindow: 1000000 }, '1M'], [{ own: true, already: true, contextWindow: 524288, vision: true }, '512K, images'], [{}, '256K']]) assert.match((await open([card(more)])).text(), new RegExp(`Memory48 GBContext${said}(?=Add from)`))
+})

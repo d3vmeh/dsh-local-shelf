@@ -63,6 +63,15 @@ If you run a tested model some other way, for example with your own Halogen serv
 
 A model of a provider you added yourself can have a card too. Name it `provider/model`, as in your provider settings, for example `nano/mistral-5-nano`.
 
+The card of a tested model shows the context size I use. If yours is different, name your own entry after it, and the card shows the context size and images from your settings:
+
+```yaml
+    alreadyHere:
+      - flash-next
+      - qwen4-35b: qwen4/qwen4-35b
+      - nano/mistral-5-nano
+```
+
 A new `cordis.patch.yml` ends with a line that is only `[]`. Replace that line, because dsh won't start if there is anything after it. Then restart dsh.
 
 ## What it does not do
